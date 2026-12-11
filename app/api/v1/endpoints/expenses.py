@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.models.expense import Expense, ExpenseCategory
 from app.models.user import User
 from app.schemas.expense import CategorySummary, ExpenseCreate, ExpenseOut, ExpenseUpdate, MonthlySummary
+from app.services import sms_sync as sms_sync_service
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
 
@@ -19,6 +20,18 @@ def _get_or_404(db: Session, expense_id: UUID, user_id: UUID) -> Expense:
     if expense is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found")
     return expense
+
+
+@router.post("/sms-webhook")
+def sms_webhook(
+    body: dict,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    sms_text = body.get("sms_text", "")
+    if not sms_text:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="sms_text is required")
+    return sms_sync_service.sync_sms(db, current_user.id, sms_text)
 
 
 @router.post("", response_model=ExpenseOut, status_code=status.HTTP_201_CREATED)

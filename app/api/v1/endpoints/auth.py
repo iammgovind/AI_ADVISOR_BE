@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user, get_user_by_email
 from app.core.security import (
     create_access_token,
+    create_device_token,
     create_refresh_token,
     decode_token,
     hash_password,
@@ -77,6 +78,14 @@ def refresh(payload: RefreshIn, db: Annotated[Session, Depends(get_db)]) -> Toke
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
     return _issue_tokens(user)
+
+
+@router.post("/device-token")
+def get_device_token(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> dict:
+    token = create_device_token(str(current_user.id), current_user.email, current_user.role.value)
+    return {"device_token": token, "note": "This token never expires. Use it for MacroDroid/webhook integrations."}
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

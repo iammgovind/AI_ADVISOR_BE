@@ -14,11 +14,19 @@ from app.models.user import User, UserRole
 bearer_scheme = HTTPBearer()
 
 
-def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
-    db: Annotated[Session, Depends(get_db)],
-) -> User:
-    payload = decode_token(credentials.credentials, expected_type="access")
+def _resolve_user(token: str, db: Session, expected_types: list[str]) -> User:
+    for token_type in expected_types:
+        try:
+            payload = decode_token(token, expected_type=token_type)
+            break
+        except HTTPException:
+            continue
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     try:
         user_id = UUID(payload["sub"])
     except (ValueError, KeyError) as exc:
@@ -27,7 +35,6 @@ def get_current_user(
             detail="Could not validate credentials",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
-
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(
@@ -38,6 +45,13 @@ def get_current_user(
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
     return user
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    return _resolve_user(credentials.credentials, db, ["access", "device"])
 
 
 def require_roles(*roles: UserRole) -> Callable[..., User]:

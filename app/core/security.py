@@ -16,15 +16,20 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
 
 
-def create_token(subject: str, email: str, role: str, token_type: str, expires_delta: timedelta) -> str:
+def create_token(subject: str, email: str, role: str, token_type: str, expires_delta: timedelta | None) -> str:
     payload: dict[str, Any] = {
         "sub": subject,
         "email": email,
         "role": role,
         "type": token_type,
-        "exp": datetime.now(timezone.utc) + expires_delta,
     }
+    if expires_delta is not None:
+        payload["exp"] = datetime.now(timezone.utc) + expires_delta
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def create_device_token(subject: str, email: str, role: str) -> str:
+    return create_token(subject=subject, email=email, role=role, token_type="device", expires_delta=None)
 
 
 def create_access_token(subject: str, email: str, role: str) -> str:
